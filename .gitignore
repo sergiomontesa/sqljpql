@@ -1,0 +1,21 @@
+# Rust artifacts
+target/
+**/*.rs.orig
+
+# Windows executables
+*.exe
+*.dll
+*.lib
+
+# Cargo lock (versionarlo si deseas)
+# Cargo.lock
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Windows specific
+Thumbs.db
+EOF

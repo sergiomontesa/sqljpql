@@ -1,0 +1,57 @@
+    Checking sqljpql-app v0.1.0 (C:\Desarrollo\Proyectos-Home\java\sqljpql\app)
+warning: unused import: `gpui_kit::component::label::Label`
+ --> app\src\main.rs:3:5
+  |
+3 | use gpui_kit::component::label::Label;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error[E0308]: mismatched types
+  --> app\src\main.rs:18:51
+   |
+18 |                 let _ = cx.new(|cx| Textarea::new(cx).placeholder("Hola Mundo"));
+   |                                     ------------- ^^ expected `&Entity<InputBaseState<TextareaMode>>`, found `&mut Context<'_, _>`
+   |                                     |
+   |                                     arguments to this function are incorrect
+   |
+   = note:      expected reference `&Entity<InputBaseState<TextareaMode>>`
+           found mutable reference `&mut gpui_kit::Context<'_, _>`
+note: associated function defined here
+  --> C:\Users\Sergio Montesa\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gpui-component-1.1.0\src\input\textarea.rs:70:12
+   |
+70 |     pub fn new(state: &Entity<TextareaState>) -> Self {
+   |            ^^^
+
+error[E0599]: no method named `placeholder` found for struct `gpui_kit::gpui_component::input::Textarea` in the current scope
+  --> app\src\main.rs:18:55
+   |
+18 |                 let _ = cx.new(|cx| Textarea::new(cx).placeholder("Hola Mundo"));
+   |                                                       ^^^^^^^^^^^ method not found in `gpui_kit::gpui_component::input::Textarea`
+
+error[E0308]: mismatched types
+  --> app\src\main.rs:16:61
+   |
+16 |               gpui_kit::open_window(options, cx, |window, cx| {
+   |  _____________________________________________________________^
+17 | |                 gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Dark, Some(window), cx);
+18 | |                 let _ = cx.new(|cx| Textarea::new(cx).placeholder("Hola Mundo"));
+19 | |             })
+   | |_____________^ expected `Entity<_>`, found `()`
+   |
+   = note: expected struct `Entity<_>`
+           found unit type `()`
+
+Some errors have detailed explanations: E0308, E0599.
+For more information about an error, try `rustc --explain E0308`.
+warning: `sqljpql-app` (bin "sqljpql-app") generated 1 warning
+error: could not compile `sqljpql-app` (bin "sqljpql-app") due to 3 previous errors; 1 warning emitted
+warning: unused dependency `sqljpql-core`
+ --> app\Cargo.toml:7:1
+  |
+7 | sqljpql-core = { path = "../core" }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `sqljpql-core`
+warning: `sqljpql-app` (manifest) generated 1 warning
