@@ -19,3 +19,8 @@ target/
 # Windows specific
 Thumbs.db
 EOF
+
+# Construir las distribuciones
+distribucion_linux/
+distribucion_macos/
+distribucion_windows/
