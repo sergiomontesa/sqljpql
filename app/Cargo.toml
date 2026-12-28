@@ -5,6 +5,9 @@ edition = "2024"
 
 [dependencies]
 sqljpql-core = { path = "../core" }
-gpui-kit = "=1.1.0"
+gpui-kit = { version = "=1.1.0", features = ["tree-sitter-sql", "tree-sitter-java"] }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winres = "0.1"
