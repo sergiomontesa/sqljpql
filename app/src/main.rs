@@ -2496,6 +2496,38 @@ impl SqlJpqlApp {
         }
     }
 
+    fn generate_entity_jpql(
+        &mut self,
+        entity_idx: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.selected_entity_idx = Some(entity_idx);
+        if let Some(entity) = self.mapping.entities.get(entity_idx) {
+            let alias = entity
+                .name
+                .chars()
+                .next()
+                .map(|c| c.to_ascii_lowercase().to_string())
+                .unwrap_or_else(|| "e".to_string());
+            let attrs: Vec<String> = entity
+                .columns
+                .values()
+                .take(6)
+                .map(|a| format!("{alias}.{a}"))
+                .collect();
+            let projection = if attrs.is_empty() {
+                alias.clone()
+            } else {
+                attrs.join(", ")
+            };
+            let entity_name = entity.name.clone();
+            let jpql = format!("SELECT {projection}\nFROM {entity_name} {alias}");
+            self.load_sample_query(&jpql, window, cx);
+            self.status_text = format!("JPQL generado para {entity_name}").into();
+        }
+    }
+
     fn render_title_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let is_maximized = window.is_maximized();
@@ -3081,6 +3113,7 @@ impl SqlJpqlApp {
                                             .get(&entity_name)
                                             .is_some_and(|p| p == &project);
 
+                                        let app_entity_ctx = cx.entity().clone();
                                         tree = tree.child(
                                             h_flex()
                                                 .id(SharedString::from(format!(
@@ -3096,16 +3129,59 @@ impl SqlJpqlApp {
                                                 .when(is_selected, |s| s.bg(theme.list_active))
                                                 .hover(|s| s.bg(theme.list_hover))
                                                 .on_click(cx.listener(
-                                                    move |this, _, window, cx| {
+                                                    move |this, _, _, cx| {
                                                         this.selected_entity_idx = Some(idx);
                                                         if this.expanded_entities.contains(&idx) {
                                                             this.expanded_entities.remove(&idx);
                                                         } else {
                                                             this.expanded_entities.insert(idx);
                                                         }
-                                                        this.open_entity_java(idx, window, cx);
+                                                        cx.notify();
                                                     },
                                                 ))
+                                                .context_menu(move |menu, _, _| {
+                                                    let ent_java = app_entity_ctx.clone();
+                                                    let ent_sql = app_entity_ctx.clone();
+                                                    let ent_jpql = app_entity_ctx.clone();
+                                                    menu.item(
+                                                        PopupMenuItem::new("Ver código Java")
+                                                            .icon(IconName::FileText)
+                                                            .on_click(move |_, window, cx| {
+                                                                ent_java.update(cx, |this, cx| {
+                                                                    this.open_entity_java(
+                                                                        idx, window, cx,
+                                                                    );
+                                                                });
+                                                            }),
+                                                    )
+                                                    .separator()
+                                                    .item(
+                                                        PopupMenuItem::new(
+                                                            "Generar SQL en editor",
+                                                        )
+                                                        .icon(IconName::Play)
+                                                        .on_click(move |_, window, cx| {
+                                                            ent_sql.update(cx, |this, cx| {
+                                                                this.generate_entity_select(
+                                                                    idx, window, cx,
+                                                                );
+                                                            });
+                                                        }),
+                                                    )
+                                                    .item(
+                                                        PopupMenuItem::new(
+                                                            "Generar JPQL en editor",
+                                                        )
+                                                        .icon(IconName::Play)
+                                                        .on_click(move |_, window, cx| {
+                                                            ent_jpql.update(cx, |this, cx| {
+                                                                this.generate_entity_jpql(
+                                                                    idx, window, cx,
+                                                                );
+                                                            });
+                                                        }),
+                                                    )
+                                                })
                                                 .child(
                                                     h_flex()
                                                         .gap_1p5()
@@ -3137,65 +3213,41 @@ impl SqlJpqlApp {
                                                                 .text_color(theme.muted_foreground),
                                                         ),
                                                 )
-                                                .child(
-                                                    h_flex()
-                                                        .gap_0p5()
-                                                        .items_center()
-                                                        .when(is_dup, |row| {
-                                                            let ent_n = entity_name.clone();
-                                                            let proj_n = project.clone();
-                                                            row.child(
-                                                                Button::new(SharedString::from(
-                                                                    format!("ent-pref-{idx}"),
-                                                                ))
-                                                                .ghost()
-                                                                .xsmall()
-                                                                .icon(if is_preferred {
-                                                                    IconName::StarFill
-                                                                } else {
-                                                                    IconName::Star
-                                                                })
-                                                                .selected(is_preferred)
-                                                                .tooltip(if is_preferred {
-                                                                    "Proyecto por defecto para esta entidad"
-                                                                } else {
-                                                                    "Establecer este proyecto como defecto para esta entidad duplicada"
-                                                                })
-                                                                .on_click(cx.listener(
-                                                                    move |this, _, _, cx| {
-                                                                        this.preferred_projects
-                                                                            .insert(
-                                                                                ent_n.clone(),
-                                                                                proj_n.clone(),
-                                                                            );
-                                                                        this.status_text = format!(
-                                                                            "Por defecto «{ent_n}» → {proj_n}"
-                                                                        )
-                                                                        .into();
-                                                                        cx.notify();
-                                                                    },
-                                                                )),
-                                                            )
+                                                .when(is_dup, |row| {
+                                                    let ent_n = entity_name.clone();
+                                                    let proj_n = project.clone();
+                                                    row.child(
+                                                        Button::new(SharedString::from(format!(
+                                                            "ent-pref-{idx}"
+                                                        )))
+                                                        .ghost()
+                                                        .xsmall()
+                                                        .icon(if is_preferred {
+                                                            IconName::StarFill
+                                                        } else {
+                                                            IconName::Star
                                                         })
-                                                        .child(
-                                                            Button::new(SharedString::from(
-                                                                format!("ent-sel-{idx}"),
-                                                            ))
-                                                            .ghost()
-                                                            .xsmall()
-                                                            .icon(IconName::Play)
-                                                            .tooltip(
-                                                                "Generar SELECT SQL en el editor",
-                                                            )
-                                                            .on_click(cx.listener(
-                                                                move |this, _, window, cx| {
-                                                                    this.generate_entity_select(
-                                                                        idx, window, cx,
-                                                                    );
-                                                                },
-                                                            )),
-                                                        ),
-                                                ),
+                                                        .selected(is_preferred)
+                                                        .tooltip(if is_preferred {
+                                                            "Proyecto por defecto para esta entidad"
+                                                        } else {
+                                                            "Establecer este proyecto como defecto para esta entidad duplicada"
+                                                        })
+                                                        .on_click(cx.listener(
+                                                            move |this, _, _, cx| {
+                                                                this.preferred_projects.insert(
+                                                                    ent_n.clone(),
+                                                                    proj_n.clone(),
+                                                                );
+                                                                this.status_text = format!(
+                                                                    "Por defecto «{ent_n}» → {proj_n}"
+                                                                )
+                                                                .into();
+                                                                cx.notify();
+                                                            },
+                                                        )),
+                                                    )
+                                                }),
                                         );
 
                                         if is_expanded {
