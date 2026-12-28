@@ -3235,6 +3235,7 @@ impl SqlJpqlApp {
                                                         })
                                                         .on_click(cx.listener(
                                                             move |this, _, _, cx| {
+                                                                cx.stop_propagation();
                                                                 this.preferred_projects.insert(
                                                                     ent_n.clone(),
                                                                     proj_n.clone(),
