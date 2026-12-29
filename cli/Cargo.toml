@@ -1,0 +1,9 @@
+[package]
+name = "sqljpql-cli"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+sqljpql-core = { path = "../core" }
+serde_json = "1.0"
+clap = { version = "4.5", features = ["derive"] }
