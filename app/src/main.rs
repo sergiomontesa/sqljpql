@@ -449,6 +449,7 @@ const AVAILABLE_FONTS: &[&str] = &[
     "Source Code Pro",
     "Courier New",
     "Monospace del sistema",
+    "OpenMono",
 ];
 
 actions!(
@@ -567,6 +568,7 @@ struct QuerySpan {
     end_byte: usize,
     start_line: usize,
     text: String,
+    is_sql: bool,
 }
 
 /// Divide un texto SQL/JPQL en consultas separadas por `;`, respetando comillas y comentarios.
@@ -660,13 +662,18 @@ fn split_queries(src: &str) -> Vec<QuerySpan> {
         let end_byte = start_byte + trimmed.len();
         let start_line = src[..start_byte].bytes().filter(|&b| b == b'\n').count() + 1;
         let index = result.len() + 1;
-        result.push(QuerySpan {
-            index,
-            start_byte,
-            end_byte,
-            start_line,
-            text: trimmed.to_string(),
-        });
+        let is_sql = trimmed.to_lowercase().contains("select ")
+        && (trimmed.to_lowercase().contains(" from ") || trimmed.to_lowercase().contains("from "))
+        && !trimmed.to_lowercase().contains(" from entity ");
+
+    result.push(QuerySpan {
+        index,
+        start_byte,
+        end_byte,
+        start_line,
+        text: trimmed.to_string(),
+        is_sql,
+    });
     }
     result
 }
@@ -694,6 +701,7 @@ struct SqlJpqlApp {
     sidebar_right: bool,
     bottom_panel_visible: bool,
     bottom_tab: BottomTab,
+    java_center_mode: bool,
     logs_tab_open: bool,
     java_panel_title: SharedString,
     java_entity_source: Option<(String, String)>,
@@ -1124,6 +1132,7 @@ impl SqlJpqlApp {
             sidebar_right: settings.sidebar_right,
             bottom_panel_visible: true,
             bottom_tab: BottomTab::Logs,
+            java_center_mode: false,
             logs_tab_open: true,
             java_panel_title: "Java".into(),
             java_entity_source: None,
@@ -1665,14 +1674,23 @@ impl SqlJpqlApp {
             self.java_entity_source.clone()
         };
         if let Some((fname, code)) = target {
-            self.bottom_panel_visible = true;
-            self.bottom_tab = BottomTab::JavaCode;
-            self.showing_java_id = show_id;
-            self.java_panel_title = fname.clone().into();
-            self.java_editor.update(cx, |ed, cx| {
-                ed.set_value(code, window, cx);
-            });
-            self.status_text = format!("Mostrando {fname}").into();
+            if self.java_center_mode {
+                // If Java center mode is active, show in center instead of bottom
+                self.java_panel_title = fname.clone().into();
+                self.java_editor.update(cx, |ed, cx| {
+                    ed.set_value(code, window, cx);
+                });
+                self.status_text = format!("Mostrando {fname}").into();
+            } else {
+                self.bottom_panel_visible = true;
+                self.bottom_tab = BottomTab::JavaCode;
+                self.showing_java_id = show_id;
+                self.java_panel_title = fname.clone().into();
+                self.java_editor.update(cx, |ed, cx| {
+                    ed.set_value(code, window, cx);
+                });
+                self.status_text = format!("Mostrando {fname}").into();
+            }
             cx.notify();
         }
     }
@@ -1685,7 +1703,10 @@ impl SqlJpqlApp {
 
     fn close_logs_tab(&mut self, cx: &mut Context<Self>) {
         self.logs_tab_open = false;
-        if self.bottom_tab == BottomTab::Logs {
+        if self.java_center_mode {
+            // If Java center mode is active, just hide the logs tab
+            // Java code is shown in the center
+        } else if self.bottom_tab == BottomTab::Logs {
             if self.java_entity_source.is_some() || self.java_id_source.is_some() {
                 self.bottom_tab = BottomTab::JavaCode;
             } else {
@@ -1697,7 +1718,10 @@ impl SqlJpqlApp {
 
     fn close_java_entity_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.java_entity_source = None;
-        if let Some((id_fname, id_code)) = self.java_id_source.clone() {
+        if self.java_center_mode {
+            // If Java center mode is active, just clear the source
+            // Java code stays in the center
+        } else if let Some((id_fname, id_code)) = self.java_id_source.clone() {
             self.showing_java_id = true;
             self.java_panel_title = id_fname.into();
             self.java_editor.update(cx, |ed, cx| {
@@ -2749,7 +2773,27 @@ impl SqlJpqlApp {
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.run_conversion("jpql_to_sql", window, cx);
                             })),
-                    ),
+                    )
+            )
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_1()
+                    .when(self.detected_queries.len() == 1, |bar| {
+                        let is_sql = self.detected_queries[0].is_sql;
+                        let badge_text = if is_sql {
+                            "SQL"
+                        } else {
+                            "JPQL"
+                        };
+                        bar.child(
+                            Button::new("detected-query-badge")
+                                .ghost()
+                                .xsmall()
+                                .label(badge_text)
+                                .tooltip(format!("Query {} detectada", badge_text))
+                        )
+                    })
             )
     }
 
@@ -2958,6 +3002,26 @@ impl SqlJpqlApp {
                         } else {
                             btn.ghost()
                         }
+                    })
+                    .child({
+                        let active = self.java_center_mode;
+                        let java_btn = Button::new("sb-java-center")
+                            .xsmall()
+                            .icon(IconName::FileText)
+                            .tooltip(if active {
+                                "Modo Java activo (mostrando en centro)"
+                            } else {
+                                "Mostrar código Java en el panel central"
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.java_center_mode = !this.java_center_mode;
+                                cx.notify();
+                            }));
+                        if active {
+                            java_btn.primary()
+                        } else {
+                            java_btn.ghost()
+                        }
                     }),
             )
             .child(div().flex_1().overflow_y_scrollbar().p_2().map(|el| {
@@ -2981,7 +3045,7 @@ impl SqlJpqlApp {
                                 )
                                 .when(self.workspace_file_path.is_some(), |row| {
                                     row.child(
-                                        Label::new("guardado")
+                                        Label::new("")
                                             .text_xs()
                                             .text_color(theme.muted_foreground),
                                     )
@@ -3616,9 +3680,6 @@ impl SqlJpqlApp {
         let theme = cx.theme();
         let ent_name = self.java_entity_source.as_ref().map(|(n, _)| n.clone());
         let id_name = self.java_id_source.as_ref().map(|(n, _)| n.clone());
-        let show_generic_java = self.bottom_tab == BottomTab::JavaCode
-            && ent_name.is_none()
-            && id_name.is_none();
 
         let tab_pill = |id: &str,
                         active: bool,
@@ -3740,38 +3801,7 @@ impl SqlJpqlApp {
                                         ),
                                 )
                             })
-                            .when(show_generic_java, |bar| {
-                                bar.child(
-                                    tab_pill("tab-java-wrap", true, theme.background, theme.border)
-                                        .child(
-                                            Button::new("bt-java")
-                                                .ghost()
-                                                .xsmall()
-                                                .icon(IconName::FileText)
-                                                .selected(true)
-                                                .label("Java")
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.bottom_tab = BottomTab::JavaCode;
-                                                    cx.notify();
-                                                })),
-                                        )
-                                        .child(
-                                            Button::new("bt-java-close")
-                                                .ghost()
-                                                .xsmall()
-                                                .icon(IconName::Close)
-                                                .tooltip("Cerrar Java")
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    if this.logs_tab_open {
-                                                        this.bottom_tab = BottomTab::Logs;
-                                                    } else {
-                                                        this.bottom_panel_visible = false;
-                                                    }
-                                                    cx.notify();
-                                                })),
-                                        ),
-                                )
-                            }),
+
                     ),
             )
             .child(div().flex_1().min_h_0().child(match self.bottom_tab {
@@ -3863,7 +3893,28 @@ impl SqlJpqlApp {
 
 impl Render for SqlJpqlApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let workspace_content = if self.bottom_panel_visible {
+        let workspace_content = if self.java_center_mode {
+            // Show Java editor in place of SQL editors
+            v_resizable("workspace-vertical")
+                .child(resizable_panel()
+                    .child(
+                        div()
+                            .size_full()
+                            .p_1()
+                            .child(
+                                Editor::new(&self.java_editor)
+                                    .h_full()
+                                    .bordered(false)
+                            )
+                    )
+                )
+                .child(
+                    resizable_panel()
+                        .size(px(155.))
+                        .child(self.render_bottom_panel(cx)),
+                )
+                .into_any_element()
+        } else if self.bottom_panel_visible {
             v_resizable("workspace-vertical")
                 .child(resizable_panel().child(self.render_editors(cx)))
                 .child(
